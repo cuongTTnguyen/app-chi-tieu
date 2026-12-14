@@ -113,6 +113,10 @@
                     <div class="w-14 h-14 rounded-2xl bg-violet-100 dark:bg-violet-900/40 flex items-center justify-center shadow-sm group-hover:scale-110 transition-transform"><i class="fas fa-cloud text-violet-600 dark:text-violet-300 text-2xl"></i></div>
                     <span class="text-[11px] font-bold text-slate-600 dark:text-slate-400 text-center leading-tight">Đồng bộ Firebase</span>
                 </button>
+                <a href="admin.html" class="flex flex-col items-center justify-start space-y-2 cursor-pointer group">
+                    <div class="w-14 h-14 rounded-2xl bg-rose-100 dark:bg-rose-900/40 flex items-center justify-center shadow-sm group-hover:scale-110 transition-transform"><i class="fas fa-user-shield text-rose-600 dark:text-rose-300 text-2xl"></i></div>
+                    <span class="text-[11px] font-bold text-slate-600 dark:text-slate-400 text-center leading-tight">Quản trị Admin</span>
+                </a>
                 <p class="col-span-4 text-xs text-center text-slate-400 mt-2">Nhắc định kỳ chỉ nhắc bạn kiểm tra; giao dịch chỉ được ghi khi bạn xác nhận.</p>
 
             </div>
@@ -124,6 +128,10 @@
       <div class="w-full max-w-xl max-h-[92dvh] overflow-y-auto rounded-3xl bg-white dark:bg-slate-800 p-5 sm:p-6 shadow-2xl">
         <div class="flex items-center justify-between mb-2"><h3 class="text-xl font-extrabold"><i class="fas fa-bell text-amber-500 mr-2"></i>Nhắc khoản định kỳ</h3><button type="button" onclick="closeRemindersModal()" class="p-2 rounded-lg"><i class="fas fa-times"></i></button></div>
         <p class="text-sm text-slate-500 dark:text-slate-400 mb-4">Ví dụ: tiền nhà, Internet, học phí, tiền điện. Ứng dụng không tự ghi giao dịch; bạn sẽ xác nhận trước.</p>
+        <div id="push-permission-bar" class="flex items-center justify-between gap-2 rounded-2xl bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 p-3 mb-4">
+          <span id="push-permission-text" class="text-xs font-bold text-amber-800 dark:text-amber-200">Bật thông báo điện thoại để nhận nhắc nhở và chấm đỏ trên icon app.</span>
+          <button type="button" id="btn-enable-push" onclick="requestSystemNotificationPermission()" class="shrink-0 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-extrabold px-3 py-2">Bật thông báo</button>
+        </div>
         <div id="reminder-list" class="space-y-3 mb-5"><p class="text-sm text-slate-500">Chưa có khoản nhắc nào.</p></div>
         <form id="reminder-form" onsubmit="saveRecurringReminder(event)" class="border-t border-slate-200 dark:border-slate-700 pt-4 space-y-3">
           <h4 class="font-extrabold">Thêm khoản nhắc</h4>

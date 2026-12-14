@@ -45,11 +45,12 @@
                         <h3 class="font-extrabold text-base">Nhập nhanh</h3>
                         <span class="text-xs text-slate-500 dark:text-slate-400">VD: Ăn trưa 45k hôm nay</span>
                     </div>
-                    <textarea id="quick-entry-text" rows="2" autocomplete="off" placeholder="VD: Đổ xăng 100k hôm qua..." class="w-full rounded-xl border-2 border-violet-100 dark:border-slate-600 bg-white dark:bg-slate-900 p-3 text-slate-800 dark:text-slate-100 font-semibold focus:outline-none focus:border-brand-primary"></textarea>
+                    <textarea id="quick-entry-text" rows="2" autocomplete="off" placeholder="VD: ăn trưa 40k, đi chơi 100k, mua sách 150k..." class="w-full rounded-xl border-2 border-violet-100 dark:border-slate-600 bg-white dark:bg-slate-900 p-3 text-slate-800 dark:text-slate-100 font-semibold focus:outline-none focus:border-brand-primary"></textarea>
                     <div class="flex flex-wrap items-center justify-between gap-2 mt-2">
                         <p class="text-xs text-slate-500 dark:text-slate-400">Kiểm tra trước khi lưu.</p>
                         <button type="button" onclick="parseQuickTransaction()" class="rounded-xl bg-brand-primary hover:bg-violet-700 text-white font-extrabold px-4 py-2.5 transition-colors"><i class="fas fa-wand-magic-sparkles mr-1"></i> Điền nhanh</button>
                     </div>
+                    <div id="quick-multi-preview" class="hidden mt-3 pt-3 border-t border-violet-200/70 dark:border-slate-700 space-y-2"></div>
                 </div>
 
                 <div class="bg-brand-cardLight dark:bg-brand-cardDark rounded-[2rem] p-6 md:p-10 shadow-bubbly dark:shadow-bubbly-dark border border-slate-100 dark:border-slate-800 relative overflow-hidden">

@@ -540,17 +540,18 @@ function selectCategory(catId) {
 }
 
 // --- GOI 5: NHAP NHANH BANG CAU TIENG VIET (xu ly tai thiet bi, khong tu luu) ---
-function parseQuickTransaction() {
-    const box = document.getElementById('quick-entry-text');
-    const raw = (box?.value || '').trim();
-    if (!raw) { window.appToast?.('Hãy nhập câu mô tả giao dịch trước.', 'warning'); return; }
+let quickMultiItems = [];
 
-    const lower = raw.toLocaleLowerCase('vi-VN');
-    let type = /\b(lương|luong|nhận|nhan|thu nhập|thu nhap|thưởng|thuong|được trả|duoc tra|bán được|ban duoc|hoàn tiền|hoan tien)\b/.test(lower) ? 'income' : 'expense';
+function extractTransactionFromText(raw) {
+    const text = (raw || '').trim();
+    if (!text) return null;
+
+    const lower = text.toLocaleLowerCase('vi-VN');
+    const type = /\b(lương|luong|nhận|nhan|thu nhập|thu nhap|thưởng|thuong|được trả|duoc tra|bán được|ban duoc|hoàn tiền|hoan tien)\b/.test(lower) ? 'income' : 'expense';
 
     // Tách ngày ra trước để không nhầm ngày/tháng thành số tiền.
     let date = getLocalDateString();
-    let amountText = raw;
+    let amountText = text;
     if (/\bhôm qua\b/.test(lower)) { const d = new Date(); d.setDate(d.getDate()-1); date = getLocalDateString(d); amountText = amountText.replace(/hôm qua/ig, ' '); }
     else if (/\bngày mai\b/.test(lower)) { const d = new Date(); d.setDate(d.getDate()+1); date = getLocalDateString(d); amountText = amountText.replace(/ngày mai/ig, ' '); }
     else if (/\bhôm nay\b/.test(lower)) { date = getLocalDateString(); amountText = amountText.replace(/hôm nay/ig, ' '); }
@@ -564,8 +565,8 @@ function parseQuickTransaction() {
     }
 
     const moneyMatch = amountText.match(/(\d+(?:[.,]\d+)*)\s*(triệu|trieu|tri[eệ]u|tr|nghìn|nghin|ngàn|ngan|k|đồng|dong|đ)?\b/i);
-    if (!moneyMatch) { window.appToast?.('Chưa nhận ra số tiền. Ví dụ: “cà phê 35k” hoặc “lương 15 triệu”.', 'warning'); return; }
-    let numeric = moneyMatch[1];
+    if (!moneyMatch) return null;
+    const numeric = moneyMatch[1];
     let amount;
     const suffix = (moneyMatch[2] || '').toLocaleLowerCase('vi-VN');
     if (/[.,]/.test(numeric) && numeric.split(/[.,]/).pop().length === 3 && !suffix) amount = Number(numeric.replace(/[.,]/g, ''));
@@ -573,14 +574,8 @@ function parseQuickTransaction() {
     if (['triệu','trieu','triệu','tr','triệu','trieu'].includes(suffix) || /tri[eệ]u/.test(suffix)) amount *= 1000000;
     else if (['k','nghìn','nghin','ngàn','ngan'].includes(suffix)) amount *= 1000;
     else if (suffix === 'đồng' || suffix === 'dong' || suffix === 'đ') amount = Number(numeric.replace(/[.,]/g, ''));
-    if (!Number.isFinite(amount) || amount <= 0) { window.appToast?.('Số tiền chưa hợp lệ. Vui lòng thử lại.', 'warning'); return; }
+    if (!Number.isFinite(amount) || amount <= 0) return null;
     amount = Math.round(amount);
-
-    setEditType(type);
-    const amountInput = document.getElementById('input-amount');
-    if (amountInput) amountInput.value = new Intl.NumberFormat('vi-VN').format(amount);
-    const dateInput = document.getElementById('input-date'); if (dateInput) dateInput.value = date;
-    const noteInput = document.getElementById('input-note'); if (noteInput) noteInput.value = raw;
 
     const hints = type === 'income' ? [
         [['lương','luong','salary'], 'salary'], [['thưởng','thuong','bonus'], 'bonus'], [['đầu tư','dau tu','cổ phiếu','co phieu'], 'investment']
@@ -595,10 +590,125 @@ function parseQuickTransaction() {
     ];
     let categoryId = null;
     for (const [words, id] of hints) { if (words.some(word => lower.includes(word))) { categoryId = id; break; } }
-    if (categoryId && categoriesData[type].some(c => c.id === categoryId)) selectCategory(categoryId);
-    else if (categoriesData[type][0]) selectCategory(categoriesData[type][0].id);
+    if (!categoryId || !categoriesData[type].some(c => c.id === categoryId)) {
+        categoryId = categoriesData[type][0]?.id || null;
+    }
 
-    window.appToast?.(`Đã điền ${type === 'income' ? 'thu nhập' : 'chi tiêu'} ${formatCurrency(amount)} ngày ${date}. Hãy kiểm tra ví, danh mục và thông tin rồi bấm Hoàn tất lưu.`, 'success', {duration: 6500});
+    return { type, amount, date, categoryId, note: text };
+}
+
+function renderQuickMultiPreview() {
+    const preview = document.getElementById('quick-multi-preview');
+    if (!preview) return;
+    if (!quickMultiItems.length) {
+        preview.classList.add('hidden');
+        preview.innerHTML = '';
+        return;
+    }
+
+    const validCount = quickMultiItems.filter(item => item.parsed).length;
+    const rowsHtml = quickMultiItems.map((item, idx) => {
+        if (!item.parsed) {
+            return `<div class="flex items-center justify-between gap-2 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 px-3 py-2 text-xs">
+                <span class="font-bold text-rose-600 dark:text-rose-400">Chưa nhận diện được dòng ${idx + 1}: “${escapeHTML(item.raw)}”</span>
+                <button type="button" onclick="removeQuickMultiItem(${idx})" class="text-rose-500 hover:text-rose-700 px-1.5 py-0.5 rounded-lg font-bold" title="Xóa dòng này"><i class="fas fa-times"></i></button>
+            </div>`;
+        }
+        const tx = item.parsed;
+        const catName = getCategoryInfo(tx.categoryId, tx.type)?.name || 'Khác';
+        const isInc = tx.type === 'income';
+        const typeBadge = isInc
+            ? '<span class="px-2 py-0.5 rounded-lg bg-emerald-100 dark:bg-emerald-900/50 text-emerald-700 dark:text-emerald-300 font-extrabold text-[11px]">Thu</span>'
+            : '<span class="px-2 py-0.5 rounded-lg bg-rose-100 dark:bg-rose-900/50 text-rose-700 dark:text-rose-300 font-extrabold text-[11px]">Chi</span>';
+        return `<div class="flex items-center justify-between gap-2 rounded-xl bg-white dark:bg-slate-900 border border-violet-100 dark:border-slate-700 px-3 py-2 text-xs sm:text-sm">
+            <div class="min-w-0 flex-1 flex flex-wrap items-center gap-x-2 gap-y-1">
+                ${typeBadge}
+                <span class="font-bold text-slate-700 dark:text-slate-200">${escapeHTML(catName)}</span>
+                <span class="font-extrabold ${isInc ? 'text-emerald-600' : 'text-rose-600'}">${formatCurrency(tx.amount)}</span>
+                <span class="text-slate-400 dark:text-slate-500 text-xs">${escapeHTML(tx.date)}</span>
+                <span class="text-slate-500 dark:text-slate-400 truncate">${escapeHTML(tx.note)}</span>
+            </div>
+            <button type="button" onclick="removeQuickMultiItem(${idx})" class="text-slate-400 hover:text-rose-500 px-1.5 py-1 rounded-lg shrink-0" title="Xóa dòng này"><i class="fas fa-trash-alt"></i></button>
+        </div>`;
+    }).join('');
+
+    const saveBtn = validCount > 0
+        ? `<button type="button" onclick="saveQuickMultiTransactions()" class="w-full rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold py-2.5 px-4 transition-colors shadow-sm"><i class="fas fa-check mr-1"></i> Lưu tất cả (${validCount} giao dịch)</button>`
+        : '';
+
+    preview.innerHTML = `${rowsHtml}${saveBtn ? `<div class="pt-1">${saveBtn}</div>` : ''}`;
+    preview.classList.remove('hidden');
+}
+
+function removeQuickMultiItem(idx) {
+    quickMultiItems.splice(idx, 1);
+    renderQuickMultiPreview();
+}
+
+function saveQuickMultiTransactions() {
+    const validItems = quickMultiItems.map(item => item.parsed).filter(Boolean);
+    if (!validItems.length) {
+        window.appToast?.('Không có giao dịch hợp lệ để lưu.', 'warning');
+        return;
+    }
+
+    const selectedFundId = document.getElementById('input-account')?.value || 'main';
+    const selectedFund = getFunds().find(f => f.id === selectedFundId);
+    const workspace = selectedFund && selectedFund.type === 'shared' ? 'shared' : activePerson;
+    const baseId = Date.now();
+
+    const newTxs = validItems.map((tx, idx) => ({
+        id: baseId + idx,
+        type: tx.type,
+        workspace,
+        amount: tx.amount,
+        account: selectedFundId,
+        category: tx.categoryId,
+        date: tx.date,
+        tag: '',
+        note: tx.note
+    }));
+
+    dbTransactions.unshift(...newTxs);
+    saveTransactions(dbTransactions);
+    window.appToast?.(`Đã lưu ${newTxs.length} giao dịch!`, 'success');
+    window.location.href = 'index.html';
+}
+
+function parseQuickTransaction() {
+    const box = document.getElementById('quick-entry-text');
+    const raw = (box?.value || '').trim();
+    const preview = document.getElementById('quick-multi-preview');
+    if (!raw) {
+        quickMultiItems = [];
+        if (preview) { preview.classList.add('hidden'); preview.innerHTML = ''; }
+        window.appToast?.('Hãy nhập câu mô tả giao dịch trước.', 'warning');
+        return;
+    }
+
+    const parts = raw.split(/(?<!\d),|,(?!\d)/).map(s => s.trim()).filter(Boolean);
+    if (parts.length <= 1) {
+        quickMultiItems = [];
+        if (preview) { preview.classList.add('hidden'); preview.innerHTML = ''; }
+        const parsed = extractTransactionFromText(parts[0] || raw);
+        if (!parsed) {
+            window.appToast?.('Chưa nhận ra số tiền. Ví dụ: “cà phê 35k” hoặc “lương 15 triệu”.', 'warning');
+            return;
+        }
+        const { type, amount, date, categoryId, note } = parsed;
+        setEditType(type);
+        const amountInput = document.getElementById('input-amount');
+        if (amountInput) amountInput.value = new Intl.NumberFormat('vi-VN').format(amount);
+        const dateInput = document.getElementById('input-date'); if (dateInput) dateInput.value = date;
+        const noteInput = document.getElementById('input-note'); if (noteInput) noteInput.value = note;
+        if (categoryId) selectCategory(categoryId);
+
+        window.appToast?.(`Đã điền ${type === 'income' ? 'thu nhập' : 'chi tiêu'} ${formatCurrency(amount)} ngày ${date}. Hãy kiểm tra ví, danh mục và thông tin rồi bấm Hoàn tất lưu.`, 'success', {duration: 6500});
+        return;
+    }
+
+    quickMultiItems = parts.map(part => ({ raw: part, parsed: extractTransactionFromText(part) }));
+    renderQuickMultiPreview();
 }
 
 function handleFormSubmit(e) {
@@ -885,6 +995,7 @@ function saveRecurringReminders(items) {
     localStorage.setItem(STORAGE_KEY_REMINDERS, JSON.stringify(items));
     window.FinanceCloudSync?.scheduleSync('reminders');
     renderRecurringReminders(); updateReminderBadge();
+    sendSystemDueNotifications(false);
 }
 function dateAtLocalMidnight(dateString) {
     const parts = String(dateString || '').split('-').map(Number);
@@ -901,6 +1012,7 @@ function nextReminderDate(dateString, frequency) {
 function openRemindersModal() {
     const modal = document.getElementById('reminders-modal'); if (!modal) return;
     const date = document.getElementById('reminder-next-date'); if (date && !date.value) date.value = getLocalDateString();
+    syncNotificationPermissionUI();
     renderRecurringReminders(); modal.classList.remove('hidden'); modal.classList.add('flex');
 }
 function closeRemindersModal() { const modal=document.getElementById('reminders-modal'); if(modal){modal.classList.add('hidden');modal.classList.remove('flex');} }
@@ -936,9 +1048,84 @@ function renderRecurringReminders() {
       </div>`;
     }).join('');
 }
+function updateAppBadgeCount(count) {
+    if ('setAppBadge' in navigator) {
+        if (count > 0) navigator.setAppBadge(count).catch(() => {});
+        else navigator.clearAppBadge?.().catch(() => {});
+    }
+}
+function syncNotificationPermissionUI() {
+    const textEl = document.getElementById('push-permission-text');
+    const btnEl = document.getElementById('btn-enable-push');
+    if (!textEl || !btnEl) return;
+    if (!('Notification' in window)) {
+        textEl.textContent = 'Trình duyệt/chế độ này chưa hỗ trợ thông báo hệ thống (trên iPhone cần Thêm vào Màn hình chính).';
+        btnEl.classList.add('hidden');
+        return;
+    }
+    if (Notification.permission === 'granted') {
+        textEl.textContent = 'Đã bật thông báo trên thiết bị này.';
+        btnEl.classList.add('hidden');
+    } else if (Notification.permission === 'denied') {
+        textEl.textContent = 'Thông báo đang bị chặn trong cài đặt trình duyệt.';
+        btnEl.classList.add('hidden');
+    } else {
+        textEl.textContent = 'Bật thông báo điện thoại để nhận nhắc nhở và chấm đỏ trên icon app.';
+        btnEl.classList.remove('hidden');
+    }
+}
+async function requestSystemNotificationPermission() {
+    if (!('Notification' in window)) {
+        syncNotificationPermissionUI();
+        appToast('Trình duyệt/chế độ này chưa hỗ trợ thông báo hệ thống.', 'warning');
+        return;
+    }
+    const perm = await Notification.requestPermission();
+    syncNotificationPermissionUI();
+    if (perm === 'granted') {
+        sendSystemDueNotifications(true);
+        appToast('Đã bật thông báo trên điện thoại!', 'success');
+    }
+}
+function sendSystemDueNotifications(force = false) {
+    const today = getLocalDateString();
+    const dueItems = getRecurringReminders().filter(r => r.nextDate <= today);
+    updateAppBadgeCount(dueItems.length);
+    if (dueItems.length === 0 || !('Notification' in window) || Notification.permission !== 'granted') return;
+
+    const notifiedKey = 'finance_buddy_sys_notified_' + today;
+    let notifiedIds = [];
+    try { notifiedIds = JSON.parse(localStorage.getItem(notifiedKey) || '[]'); } catch (_) { notifiedIds = []; }
+    if (!Array.isArray(notifiedIds)) notifiedIds = [];
+
+    const itemsToNotify = force ? dueItems : dueItems.filter(r => !notifiedIds.includes(r.id));
+    if (!itemsToNotify.length) return;
+
+    const title = itemsToNotify.length === 1 ? itemsToNotify[0].title : 'Sổ chi tiêu CL · Khoản định kỳ đến hạn';
+    const body = itemsToNotify.map(r => `${r.title}: ${formatCurrency(Number(r.amount) || 0)}`).join(' · ');
+    const options = {
+        body,
+        icon: './icon-192.png',
+        badge: './icon-192.png',
+        tag: 'finance-buddy-due-' + today,
+        renotify: true
+    };
+
+    if ('serviceWorker' in navigator) {
+        navigator.serviceWorker.ready
+            .then(reg => reg.showNotification(title, options))
+            .catch(() => { try { new Notification(title, options); } catch (_) {} });
+    } else {
+        try { new Notification(title, options); } catch (_) {}
+    }
+
+    const mergedIds = Array.from(new Set([...notifiedIds, ...itemsToNotify.map(r => r.id)]));
+    localStorage.setItem(notifiedKey, JSON.stringify(mergedIds));
+}
 function updateReminderBadge() {
-    const badge = document.getElementById('reminder-due-badge'); if (!badge) return;
     const today = getLocalDateString(); const count = getRecurringReminders().filter(r => r.nextDate <= today).length;
+    updateAppBadgeCount(count);
+    const badge = document.getElementById('reminder-due-badge'); if (!badge) return;
     badge.textContent = String(count); badge.classList.toggle('hidden', count === 0); badge.classList.toggle('flex', count > 0);
 }
 function confirmReminderTransaction(id) {
@@ -995,6 +1182,9 @@ document.addEventListener('DOMContentLoaded', () => {
     }
     renderRecurringReminders();
     updateReminderBadge();
+    syncNotificationPermissionUI();
+    sendSystemDueNotifications(false);
+    if (new URLSearchParams(window.location.search).get('openReminders') === '1') openRemindersModal();
     // Nhắc trong ứng dụng khi mở trang chủ; không tự động ghi giao dịch.
     const isHomePage = (window.location.pathname.split('/').pop() || 'index.html') === 'index.html';
     const dueItems = getRecurringReminders().filter(r => r.nextDate <= getLocalDateString());
