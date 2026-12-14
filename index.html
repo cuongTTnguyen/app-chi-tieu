@@ -41,9 +41,17 @@
                     <div class="absolute -bottom-10 -left-10 w-32 h-32 rounded-full bg-white opacity-10 group-hover:scale-110 transition-transform duration-500"></div>
                     
                     <div class="relative z-10">
-                        <div class="flex justify-between items-center mb-2">
-                            <p class="text-base font-semibold opacity-90 tracking-wide">TỔNG SỐ TIỀN ĐANG CÓ</p>
-                            <i class="fas fa-gem text-2xl opacity-80"></i>
+                        <div class="flex justify-between items-center mb-2 relative">
+                            <p id="main-balance-label" class="text-base font-semibold opacity-90 tracking-wide">TỔNG SỐ TIỀN ĐANG CÓ</p>
+                            <div class="relative">
+                                <button type="button" id="btn-fund-filter-toggle" onclick="toggleHomeFundDropdown(event)" aria-label="Chọn quỹ hiển thị" title="Chọn quỹ hiển thị" class="w-10 h-10 rounded-xl bg-white/15 hover:bg-white/25 active:scale-95 flex items-center justify-center transition-all cursor-pointer">
+                                    <i class="fas fa-gem text-xl opacity-95"></i>
+                                </button>
+                                <div id="home-fund-dropdown" class="hidden absolute right-0 mt-2 w-56 rounded-2xl bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100 shadow-2xl border border-slate-100 dark:border-slate-700 py-2 z-30 overflow-hidden">
+                                    <div class="px-3.5 py-1.5 text-[11px] font-extrabold uppercase tracking-wider text-slate-400 border-b border-slate-100 dark:border-slate-700">Lọc theo quỹ / ví</div>
+                                    <div id="home-fund-dropdown-list" class="max-h-60 overflow-y-auto py-1"></div>
+                                </div>
+                            </div>
                         </div>
                         <h2 class="text-3xl sm:text-4xl md:text-6xl leading-tight font-extrabold tracking-tight mb-4 sm:mb-6 drop-shadow-md break-words" id="main-balance">0đ</h2>
                         

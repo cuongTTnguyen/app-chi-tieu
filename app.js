@@ -18,6 +18,7 @@ let currentTheme = localStorage.getItem(STORAGE_KEY_THEME) || 'system';
 let chartMode = 'expense'; 
 let editMode = 'expense';  
 let myChartInstance = null;
+let selectedHomeFundId = 'all';
 
 let currentWorkspace = localStorage.getItem(STORAGE_KEY_WORKSPACE) || 'user1';
 // Người đang sử dụng được lưu riêng với màn hình đang xem (cá nhân hoặc Quỹ Chung).
@@ -269,6 +270,8 @@ function setWorkspace(ws) {
 
     updateLayoutProfile();
     updateSidebarBalance();
+    selectedHomeFundId = 'all';
+    renderHomeFundDropdown();
     if (document.getElementById('mainChart')) updateDashboard();
     if (document.getElementById('history-list')) updateAccountsPage();
 }
@@ -351,9 +354,70 @@ function setChartMode(type) {
     updateChartData();
 }
 
+function getFilteredHomeTransactions() {
+    let list = getWorkspaceTransactions();
+    if (selectedHomeFundId !== 'all') list = list.filter(t => t.account === selectedHomeFundId);
+    return list;
+}
+
+function renderHomeFundDropdown() {
+    const allFunds = getFunds();
+    const wsFunds = currentWorkspace === 'shared'
+        ? allFunds.filter(f => f.type === 'shared')
+        : allFunds.filter(f => f.type !== 'shared');
+    const funds = wsFunds.length ? wsFunds : allFunds;
+    if (selectedHomeFundId !== 'all' && !funds.some(f => f.id === selectedHomeFundId)) {
+        selectedHomeFundId = 'all';
+    }
+
+    const listEl = document.getElementById('home-fund-dropdown-list');
+    if (listEl) {
+        const items = [{ id: 'all', name: 'Tất cả các quỹ' }, ...funds];
+        listEl.innerHTML = items.map(f => {
+            const active = selectedHomeFundId === f.id;
+            const safeId = escapeHTML(String(f.id)).replace(/'/g, '&#39;');
+            return `<button type="button" onclick="selectHomeFundFilter('${safeId}')" class="w-full px-3.5 py-2.5 text-left text-sm font-bold flex items-center justify-between gap-2 hover:bg-violet-50 dark:hover:bg-slate-700/60 transition-colors ${active ? 'text-brand-primary bg-violet-50/60 dark:bg-slate-700/40' : 'text-slate-700 dark:text-slate-200'}">
+                <span class="truncate">${escapeHTML(f.name)}</span>
+                ${active ? '<i class="fas fa-check text-brand-primary"></i>' : ''}
+            </button>`;
+        }).join('');
+    }
+
+    const labelEl = document.getElementById('main-balance-label');
+    if (labelEl) {
+        if (selectedHomeFundId === 'all') {
+            labelEl.textContent = 'TỔNG SỐ TIỀN ĐANG CÓ';
+        } else {
+            const selected = funds.find(f => f.id === selectedHomeFundId);
+            labelEl.textContent = selected ? ('SỐ DƯ · ' + selected.name.toUpperCase()) : 'TỔNG SỐ TIỀN ĐANG CÓ';
+        }
+    }
+}
+
+function toggleHomeFundDropdown(event) {
+    event?.stopPropagation();
+    renderHomeFundDropdown();
+    document.getElementById('home-fund-dropdown')?.classList.toggle('hidden');
+}
+
+function selectHomeFundFilter(fundId) {
+    selectedHomeFundId = fundId;
+    document.getElementById('home-fund-dropdown')?.classList.add('hidden');
+    renderHomeFundDropdown();
+    updateDashboard();
+}
+
+document.addEventListener('click', (e) => {
+    const dd = document.getElementById('home-fund-dropdown');
+    const btn = document.getElementById('btn-fund-filter-toggle');
+    if (dd && !dd.classList.contains('hidden') && !dd.contains(e.target) && !btn?.contains(e.target)) {
+        dd.classList.add('hidden');
+    }
+});
+
 function updateDashboard() {
     let totalIn = 0, totalOut = 0;
-    getWorkspaceTransactions().forEach(t => {
+    getFilteredHomeTransactions().forEach(t => {
         if(t.type === 'income') totalIn += t.amount;
         if(t.type === 'expense') totalOut += t.amount;
     });
@@ -372,7 +436,7 @@ function updateDashboard() {
 
 function updateChartData() {
     const timeVal = document.getElementById('time-filter').value;
-    const filtered = filterDataByDate(getWorkspaceTransactions(), timeVal);
+    const filtered = filterDataByDate(getFilteredHomeTransactions(), timeVal);
     const targetData = filtered.filter(t => t.type === chartMode);
     
     const agg = {};
